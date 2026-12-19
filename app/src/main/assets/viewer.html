@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Экран телефона</title>
+<style>
+:root { color-scheme: dark; --bg:#000; --panel:#1b1b1f; --fg:#fff; --accent:#3d8bfd; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+  font-family:system-ui,sans-serif; overflow:hidden; }
+#stage { position:fixed; inset:0; overflow:hidden; touch-action:none; }
+#img { position:absolute; left:0; top:0; width:100%; height:100%;
+  object-fit:contain; transform-origin:center center;
+  user-select:none; -webkit-user-drag:none; pointer-events:none; }
+#status { position:fixed; left:0; right:0; top:45%; text-align:center; opacity:.7; pointer-events:none; }
+#gear { position:fixed; right:10px; top:10px; width:44px; height:44px; border-radius:22px;
+  border:0; background:rgba(40,40,45,.8); color:var(--fg); font-size:22px; }
+#panel { position:fixed; left:0; right:0; bottom:0; background:var(--panel);
+  padding:12px; display:none; max-height:65%; overflow:auto; border-radius:16px 16px 0 0; }
+.row { display:flex; gap:8px; margin-bottom:10px; align-items:center; flex-wrap:wrap; }
+.row label { flex:0 0 100%; font-size:13px; opacity:.8; }
+button.m, select { flex:1; padding:10px; border-radius:8px; border:1px solid #444;
+  background:#2a2a30; color:var(--fg); font-size:14px; }
+button.m.on { background:var(--accent); border-color:var(--accent); }
+input[type=range] { flex:1; }
+</style>
+</head>
+<body>
+<div id="stage"><img id="img" alt=""></div>
+<div id="status">Подключение…</div>
+<button id="gear">⚙</button>
+
+<div id="panel">
+  <div class="row"><label>Режим картинки</label>
+    <button class="m" data-mode="contain">Вписать</button>
+    <button class="m" data-mode="fill">Растянуть</button>
+    <button class="m" data-mode="none">Оригинал</button>
+  </div>
+  <div class="row"><label>Разрешение (ширина)</label>
+    <select id="res">
+      <option value="360">360</option>
+      <option value="540">540</option>
+      <option value="720">720</option>
+      <option value="1080">1080</option>
+    </select>
+  </div>
+  <div class="row"><label>Качество: <span id="qv"></span></label>
+    <input type="range" id="q" min="20" max="90" step="5">
+  </div>
+  <div class="row"><label>Кадров в секунду: <span id="fv"></span></label>
+    <input type="range" id="fps" min="2" max="20" step="1">
+  </div>
+  <div class="row"><label>Растяжение по ширине: <span id="sxv"></span>%</label>
+    <input type="range" id="sx" min="50" max="300" step="5">
+  </div>
+  <div class="row"><label>Растяжение по высоте: <span id="syv"></span>%</label>
+    <input type="range" id="sy" min="50" max="300" step="5">
+  </div>
+  <div class="row">
+    <button class="m" id="reset">Сбросить зум</button>
+    <button class="m" id="full">Полный экран</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const img = $('img'), status = $('status'), panel = $('panel');
+
+// ---- настройки (запоминаются в браузере) ----
+const S = Object.assign(
+  { mode: 'contain', res: 540, q: 60, fps: 10, sx: 100, sy: 100 },
+  JSON.parse(localStorage.getItem('cast') || '{}'));
+function save() { localStorage.setItem('cast', JSON.stringify(S)); }
+
+// ---- зум и сдвиг ----
+let z = 1, tx = 0, ty = 0;
+function apply() {
+  img.style.transform =
+    `translate(${tx}px,${ty}px) scale(${z * S.sx / 100},${z * S.sy / 100})`;
+}
+
+// ---- поток ----
+function connect() {
+  status.style.display = 'block';
+  img.src = `/stream?w=${S.res}&q=${S.q}&fps=${S.fps}&t=${Date.now()}`;
+}
+img.onload = () => { status.style.display = 'none'; };
+img.onerror = () => {
+  status.textContent = 'Нет сигнала, переподключаюсь…';
+  status.style.display = 'block';
+  setTimeout(connect, 2000);
+};
+
+// ---- интерфейс ----
+function refreshUI() {
+  img.style.objectFit = S.mode;
+  document.querySelectorAll('button.m[data-mode]').forEach(b =>
+    b.classList.toggle('on', b.dataset.mode === S.mode));
+  $('res').value = S.res;
+  $('q').value = S.q;   $('qv').textContent = S.q;
+  $('fps').value = S.fps; $('fv').textContent = S.fps;
+  $('sx').value = S.sx; $('sxv').textContent = S.sx;
+  $('sy').value = S.sy; $('syv').textContent = S.sy;
+  apply();
+}
+
+$('gear').onclick = () => {
+  panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+};
+document.querySelectorAll('button.m[data-mode]').forEach(b => b.onclick = () => {
+  S.mode = b.dataset.mode; save(); refreshUI();
+});
+$('res').onchange = e => { S.res = +e.target.value; save(); connect(); };
+$('q').oninput = e => { S.q = +e.target.value; $('qv').textContent = S.q; };
+$('q').onchange = () => { save(); connect(); };
+$('fps').oninput = e => { S.fps = +e.target.value; $('fv').textContent = S.fps; };
+$('fps').onchange = () => { save(); connect(); };
+$('sx').oninput = e => { S.sx = +e.target.value; $('sxv').textContent = S.sx; save(); apply(); };
+$('sy').oninput = e => { S.sy = +e.target.value; $('syv').textContent = S.sy; save(); apply(); };
+$('reset').onclick = () => { z = 1; tx = ty = 0; S.sx = S.sy = 100; save(); refreshUI(); };
+$('full').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+};
+
+// ---- жесты: щипок = зум, один палец = сдвиг, двойной тап = сброс ----
+const stage = $('stage');
+let startDist = 0, startZ = 1, lastX = 0, lastY = 0, lastTap = 0;
+const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+stage.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (e.touches.length === 2) {
+    startDist = dist(e.touches); startZ = z;
+  } else if (e.touches.length === 1) {
+    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    const now = Date.now();
+    if (now - lastTap < 300) { z = 1; tx = ty = 0; apply(); }
+    lastTap = now;
+  }
+}, { passive: false });
+
+stage.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 2) {
+    z = Math.max(0.5, Math.min(8, startZ * dist(e.touches) / startDist));
+  } else if (e.touches.length === 1) {
+    tx += e.touches[0].clientX - lastX;
+    ty += e.touches[0].clientY - lastY;
+    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+  }
+  apply();
+}, { passive: false });
+
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  z = Math.max(0.5, Math.min(8, z * (e.deltaY < 0 ? 1.1 : 0.9)));
+  apply();
+}, { passive: false });
+
+refreshUI();
+connect();
+</script>
+</body>
+</html>
